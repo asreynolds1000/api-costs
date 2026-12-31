@@ -95,8 +95,8 @@ function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
   const worst = you.some((r) => r.tone === "red") ? "red" : you.length ? "amber" : good;
   const okLabel = stale ? "Healthy at last update" : "Healthy";
   const tiles = [
-    { id: "you", tone: worst, count: you.length, label: "Needs you", about: "A merge or a decision" },
-    { id: "pending", tone: pending.length ? "blue" : good, count: pending.length, label: "Pending", about: "Not ready for you yet" },
+    { id: "you", tone: worst, count: you.length, label: "Needs you", about: "Waits until you act" },
+    { id: "pending", tone: pending.length ? "blue" : good, count: pending.length, label: "Pending", about: "Under way or waiting" },
     { id: "handled", tone: "blue", count: handled.length, label: "Being handled", about: "Clears without anyone" },
     { id: "ok", tone: good, count: ok.length, label: okLabel, about: stale ? "Not checked since" : "No serious problems found" },
   ] as const;
@@ -114,15 +114,15 @@ function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
           </a>
         ))}
       </nav>
-      <Section id="you" title="Needs you" about="Most urgent first. A site appears once, under its most urgent item.">
-        <Rows rows={you} empty={stale ? "Nothing needed you at the last update." : "Nothing needs you right now."} />
-      </Section>
       <Section
-        id="pending"
-        title="Pending"
-        about="Needs a fix or a review before you can merge it."
+        id="you"
+        title="Needs you"
+        about="Most urgent first. A site appears once, under its most urgent item."
         action={status.fix_all && !stale && <CopyButton label="Copy prompt to fix everything" text={status.fix_all} className={PLAIN} />}
       >
+        <Rows rows={you} empty={stale ? "Nothing needed you at the last update." : "Nothing needs you right now."} />
+      </Section>
+      <Section id="pending" title="Pending" about="Being worked on, or waiting for another project’s fix.">
         <Rows rows={pending} empty="Nothing is pending." />
       </Section>
       <Section id="handled" title="Being handled" about="Clears by itself. Nobody has to do anything.">
