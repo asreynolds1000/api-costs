@@ -22,7 +22,14 @@ const row = z.object({
 const schema = z.object({
   version: z.literal(1),
   generated_at: z.iso.datetime(),
-  groups: z.object({ you: z.array(row), handled: z.array(row), ok: z.array(z.string()) }),
+  groups: z.object({
+    you: z.array(row),
+    pending: z.array(row).default([]),
+    handled: z.array(row),
+    ok: z.array(z.string()),
+  }),
+  // One prompt that covers every open item
+  fix_all: z.string().optional(),
   checks: z.array(z.object({ ok: z.boolean(), name: z.string(), note: z.string() })),
   uncovered: z.array(z.string()),
 });
