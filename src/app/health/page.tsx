@@ -13,6 +13,7 @@ const ICONS = {
   amber: { color: "text-warning", path: "M9 1.8a7.2 7.2 0 1 1 0 14.4A7.2 7.2 0 0 1 9 1.8ZM9 5v5M9 12.6v.2" },
   blue: { color: "text-accent-blue", path: "M15.5 9A6.5 6.5 0 1 1 13 3.9M13.4 1.4v3h-3" },
   green: { color: "text-accent-green", path: "M9 1.8a7.2 7.2 0 1 1 0 14.4A7.2 7.2 0 0 1 9 1.8ZM5.8 9.2l2.3 2.3 4.2-4.6" },
+  old: { color: "text-muted", path: "M9 1.8a7.2 7.2 0 1 1 0 14.4A7.2 7.2 0 0 1 9 1.8ZM9 5v4.2l2.8 1.6" },
 };
 
 function Icon({ tone }: { tone: keyof typeof ICONS }) {
@@ -82,13 +83,16 @@ function Rows({ rows, empty }: { rows: HealthRow[]; empty: string }) {
   return <ul className={CARD}>{rows.map((r) => <Row key={r.name} row={r} />)}</ul>;
 }
 
-function Groups({ status }: { status: HealthStatus }) {
+function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
   const { you, handled, ok } = status.groups;
-  const worst = you.some((r) => r.tone === "red") ? "red" : you.length ? "amber" : "green";
+  // Old results are history, so nothing in them gets a green check
+  const good = stale ? "old" : "green";
+  const worst = you.some((r) => r.tone === "red") ? "red" : you.length ? "amber" : good;
+  const okLabel = stale ? "Healthy at last update" : "Healthy";
   const tiles = [
     { id: "you", tone: worst, count: you.length, label: "Needs you", about: "A merge or a decision" },
     { id: "handled", tone: "blue", count: handled.length, label: "Being handled", about: "Nothing for you to do" },
-    { id: "ok", tone: "green", count: ok.length, label: "Healthy", about: "No serious problems found" },
+    { id: "ok", tone: good, count: ok.length, label: okLabel, about: stale ? "Not checked since" : "No serious problems found" },
   ] as const;
   return (
     <>
@@ -105,16 +109,16 @@ function Groups({ status }: { status: HealthStatus }) {
         ))}
       </nav>
       <Section id="you" title="Needs you" about="Most urgent first. A site appears once, under its most urgent item.">
-        <Rows rows={you} empty="Nothing needs you right now." />
+        <Rows rows={you} empty={stale ? "Nothing needed you at the last update." : "Nothing needs you right now."} />
       </Section>
       <Section id="handled" title="Being handled" about="Claude’s list, and updates that merge by themselves.">
         <Rows rows={handled} empty="Nothing in progress." />
       </Section>
-      <Section id="ok" title="Healthy" about="Site loads, and the last scan found no serious security problem in its live code.">
+      <Section id="ok" title={okLabel} about="Site loads, and the last scan found no serious security problem in its live code.">
         <ul className={`grid gap-x-7 px-5 py-2 sm:grid-cols-2 lg:grid-cols-3 ${CARD}`}>
           {ok.map((name) => (
             <li key={name} className="flex min-w-0 items-center gap-2.5 py-2">
-              <Icon tone="green" />
+              <Icon tone={good} />
               <span className="min-w-0 wrap-anywhere">{name}</span>
             </li>
           ))}
@@ -128,7 +132,7 @@ function Groups({ status }: { status: HealthStatus }) {
           {status.checks.map((c) => (
             <li key={c.name}>
               <b className="flex items-center gap-2 font-semibold">
-                <Icon tone={c.ok ? "green" : "amber"} />
+                <Icon tone={c.ok ? good : "amber"} />
                 {c.name}
               </b>
               <p className="text-pretty text-sm text-muted">{c.note}</p>
@@ -161,7 +165,16 @@ export default function HealthPage() {
         )}
       </header>
       {read.state === "ok" ? (
-        <Groups status={read.status} />
+        <>
+          {read.stale && (
+            <p className={`flex items-center gap-2.5 px-5 py-4 ${CARD}`}>
+              <Icon tone="amber" />
+              These results are out of date. The program that writes them has stopped, or its clock is wrong.
+              {error && ` Last error: ${error}.`}
+            </p>
+          )}
+          <Groups status={read.status} stale={read.stale} />
+        </>
       ) : (
         <p className={`${CARD} px-5 py-4`}>
           {read.state === "missing"

@@ -48,7 +48,9 @@ export function readHealth(now: number, file = healthFile()): HealthRead {
   }
   try {
     const status = schema.parse(JSON.parse(text));
-    return { state: "ok", status, stale: now - Date.parse(status.generated_at) > STALE_MS };
+    const age = now - Date.parse(status.generated_at);
+    // A date in the future means a wrong clock, so its age is unknown
+    return { state: "ok", status, stale: age > STALE_MS || age < -5 * 60_000 };
   } catch {
     return { state: "invalid" };
   }

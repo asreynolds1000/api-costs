@@ -28,6 +28,8 @@ test("health: reads a good file and marks it stale after two hours", () => {
   assert.ok(r.state === "ok" && !r.stale && r.status.groups.you[0].actions.length === 2);
   const old = read({ ...good, generated_at: "2026-01-01T09:59:00Z" });
   assert.ok(old.state === "ok" && old.stale);
+  const future = read({ ...good, generated_at: "2026-01-01T13:00:00Z" });
+  assert.ok(future.state === "ok" && future.stale);
 });
 
 test("health: missing, broken, unknown version and non-https links are never shown as healthy", () => {
