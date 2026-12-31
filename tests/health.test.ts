@@ -53,8 +53,22 @@ test("health: a failure, a missing program and a hang are reported and never thr
   assert.match(healthRefreshError() ?? "", /broken/);
   await refreshHealth(join(dir, "not-there"));
   assert.match(healthRefreshError() ?? "", /refresh failed/);
-  await refreshHealth(script("hang.sh", "exec sleep 20"), 200);
+  const late = join(dir, "late.txt");
+  await refreshHealth(script("hang.sh", `(sleep 1; echo x > "${late}") & wait`), 200);
   assert.match(healthRefreshError() ?? "", /too long/);
+  await new Promise((r) => setTimeout(r, 1300));
+  assert.ok(!existsSync(late), "a command it started kept running");
+});
+
+test("health: a program that cannot start, or prints a lot, does not block the next refresh", async () => {
+  const f = join(dir, "no-shebang");
+  writeFileSync(f, "");
+  chmodSync(f, 0o755);
+  await refreshHealth(f);
+  await refreshHealth(join(f, "x"));
+  assert.match(healthRefreshError() ?? "", /refresh failed/);
+  await refreshHealth(script("loud.sh", "head -c 3000000 /dev/zero; head -c 3000000 /dev/zero >&2"));
+  assert.equal(healthRefreshError(), null);
 });
 
 test("health: only one refresh runs at a time, and no program means nothing to do", async () => {
