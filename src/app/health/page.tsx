@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageTabs } from "@/components/PageTabs";
 import { AutoRefresh, CopyButton, RefreshButton } from "@/components/health/HealthClient";
 import { formatRelativeTime } from "@/lib/format";
-import { healthRefreshError, healthRescanning } from "@/lib/health/refresh";
+import { healthRefreshError, healthRescanError, healthRescanning } from "@/lib/health/refresh";
 import { readHealth, type HealthRow, type HealthStatus } from "@/lib/health/status";
 
 export const metadata: Metadata = { title: "Site health" };
@@ -163,6 +163,7 @@ export default function HealthPage() {
   const now = Date.now();
   const read = readHealth(now);
   const error = healthRefreshError();
+  const rescanError = healthRescanning() ? null : healthRescanError();
   return (
     <main className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
       <AutoRefresh renderedAt={now} />
@@ -188,6 +189,12 @@ export default function HealthPage() {
               <Icon tone="amber" />
               These results are out of date. The program that writes them has stopped, or its clock is wrong.
               {error && ` Last error: ${error}.`}
+            </p>
+          )}
+          {rescanError && (
+            <p className={`flex items-center gap-2.5 px-5 py-4 ${CARD}`}>
+              <Icon tone="amber" />
+              The last full check did not finish, so the security results may be older. {rescanError}.
             </p>
           )}
           <Groups status={read.status} stale={read.stale} />

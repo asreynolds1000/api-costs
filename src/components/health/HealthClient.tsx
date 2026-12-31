@@ -38,7 +38,10 @@ export function RefreshButton({ rescanning, className }: { rescanning: boolean; 
 
   useEffect(() => {
     if (!rescanning) return;
-    const timer = setInterval(() => startTransition(() => router.refresh()), POLL_MS);
+    const timer = setInterval(async () => {
+      const r = await fetch("/api/health/rescan", { cache: "no-store" }).then((res) => (res.ok ? res.json() : null), () => null);
+      if (r?.rescanning === false) startTransition(() => router.refresh());
+    }, POLL_MS);
     return () => clearInterval(timer);
   }, [rescanning, router]);
 
@@ -47,6 +50,7 @@ export function RefreshButton({ rescanning, className }: { rescanning: boolean; 
     setStarting(true);
     const ok = await fetch("/api/health/rescan", { method: "POST" }).then((r) => r.ok, () => false);
     setFailed(!ok);
+    if (!ok) return setStarting(false); // refreshing now would replace the page with an error page
     startTransition(() => {
       router.refresh();
       setStarting(false);
