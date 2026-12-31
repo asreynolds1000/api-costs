@@ -17,7 +17,7 @@ Pulls actual billed amounts from each provider's billing API. No proxies, no est
 - **Spend summary** -- this month with daily bars and the change against last month at the same point, a month-end projection, last 30 days, this week, this year
 - **Activity** -- from the Claude Code and Codex logs on this machine and a second Mac: sessions, messages, a 12-month heatmap per tool (Claude Code and Codex, each on its own scale), MCP servers (with per-tool counts), skills, subagents and built-in tools, and every model used with tokens and its cost at API list prices
 - **Auto-sync** -- the server syncs every provider, refreshes quotas and indexes local logs every 30 minutes (`AUTO_SYNC_MINUTES`, 0 turns it off); the page refreshes itself every 2 minutes
-- **Site health** -- an optional second page (`/health`) for the sites and repos you look after: what needs you, what is being handled and what is healthy, read from a JSON file you supply
+- **Site health** -- an optional second page (`/health`) for the sites and repos you look after: what needs you, what is pending, what is being handled and what is healthy, read from a JSON file you supply
 - **Spend chart** -- stacked bars by provider; daily for 7/30/90 days, weekly for 1 year
 - **Provider breakdown** -- dollars and share per provider for the selected range
 - **Model table** -- sortable by cost, model, or provider
@@ -30,7 +30,7 @@ Pulls actual billed amounts from each provider's billing API. No proxies, no est
 `/health` shows a JSON file that your own program writes. The page has no opinion about how you check your sites.
 
 - `SITE_HEALTH_FILE` -- the file to read. Default: `~/.local/state/site-health/status.json`
-- `SITE_HEALTH_CMD` -- optional: the absolute path of a program that writes that file. It runs on every auto-sync, without arguments, with only `PATH` and `HOME` set, and is stopped after 3 minutes
+- `SITE_HEALTH_CMD` -- optional: the absolute path of a program that writes that file. It runs on every auto-sync, without arguments, with only `PATH` and `HOME` set, and is stopped after 3 minutes. The Refresh button runs it with `SITE_HEALTH_RESCAN=1` as well, and allows 15 minutes, so it can run slower scans first
 
 The format is the schema in `src/lib/health/status.ts`. The page warns when the file is more than 2 hours old. Links must use https.
 

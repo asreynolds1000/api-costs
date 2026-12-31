@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { PageTabs } from "@/components/PageTabs";
-import { AutoRefresh, CopyButton } from "@/components/health/HealthClient";
+import { AutoRefresh, CopyButton, RefreshButton } from "@/components/health/HealthClient";
 import { formatRelativeTime } from "@/lib/format";
-import { healthRefreshError } from "@/lib/health/refresh";
+import { healthRefreshError, healthRescanError, healthRescanning } from "@/lib/health/refresh";
 import { readHealth, type HealthRow, type HealthStatus } from "@/lib/health/status";
 
 export const metadata: Metadata = { title: "Site health" };
@@ -64,12 +64,17 @@ function Row({ row }: { row: HealthRow }) {
   );
 }
 
-function Section({ id, title, about, children }: { id?: string; title: string; about: string; children: React.ReactNode }) {
+type SectionProps = { id?: string; title: string; about: string; action?: React.ReactNode; children: React.ReactNode };
+
+function Section({ id, title, about, action, children }: SectionProps) {
   return (
     <section id={id} className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-display text-lg font-semibold">{title}</h2>
-        <p className="text-sm text-muted">{about}</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="text-sm text-muted">{about}</p>
+          {action}
+        </div>
       </div>
       {children}
     </section>
@@ -84,19 +89,20 @@ function Rows({ rows, empty }: { rows: HealthRow[]; empty: string }) {
 }
 
 function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
-  const { you, handled, ok } = status.groups;
+  const { you, pending, handled, ok } = status.groups;
   // Old results are history, so nothing in them gets a green check
   const good = stale ? "old" : "green";
   const worst = you.some((r) => r.tone === "red") ? "red" : you.length ? "amber" : good;
   const okLabel = stale ? "Healthy at last update" : "Healthy";
   const tiles = [
     { id: "you", tone: worst, count: you.length, label: "Needs you", about: "A merge or a decision" },
-    { id: "handled", tone: "blue", count: handled.length, label: "Being handled", about: "Nothing for you to do" },
+    { id: "pending", tone: pending.length ? "blue" : good, count: pending.length, label: "Pending", about: "Not ready for you yet" },
+    { id: "handled", tone: "blue", count: handled.length, label: "Being handled", about: "Clears without anyone" },
     { id: "ok", tone: good, count: ok.length, label: okLabel, about: stale ? "Not checked since" : "No serious problems found" },
   ] as const;
   return (
     <>
-      <nav aria-label="Summary" className={`grid grid-cols-3 ${CARD}`}>
+      <nav aria-label="Summary" className={`grid grid-cols-4 ${CARD}`}>
         {tiles.map((t) => (
           <a key={t.id} href={`#${t.id}`} className="group border-l border-card-border px-6 py-5 first:border-l-0">
             <span className="mb-2 block font-display text-5xl font-semibold leading-none">{t.count}</span>
@@ -111,7 +117,15 @@ function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
       <Section id="you" title="Needs you" about="Most urgent first. A site appears once, under its most urgent item.">
         <Rows rows={you} empty={stale ? "Nothing needed you at the last update." : "Nothing needs you right now."} />
       </Section>
-      <Section id="handled" title="Being handled" about="Claude’s list, and updates that merge by themselves.">
+      <Section
+        id="pending"
+        title="Pending"
+        about="Needs a fix or a review before you can merge it."
+        action={status.fix_all && !stale && <CopyButton label="Copy prompt to fix everything" text={status.fix_all} className={PLAIN} />}
+      >
+        <Rows rows={pending} empty="Nothing is pending." />
+      </Section>
+      <Section id="handled" title="Being handled" about="Clears by itself. Nobody has to do anything.">
         <Rows rows={handled} empty="Nothing in progress." />
       </Section>
       <Section id="ok" title={okLabel} about="Site loads, and the last scan found no serious security problem in its live code.">
@@ -149,6 +163,7 @@ export default function HealthPage() {
   const now = Date.now();
   const read = readHealth(now);
   const error = healthRefreshError();
+  const rescanError = healthRescanning() ? null : healthRescanError();
   return (
     <main className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
       <AutoRefresh renderedAt={now} />
@@ -157,12 +172,15 @@ export default function HealthPage() {
           <h1 className="font-display text-3xl font-semibold tracking-tight">Site health</h1>
           <PageTabs current="/health" />
         </div>
-        {read.state === "ok" && (
-          <p className={`text-sm ${read.stale || error ? "text-warning" : "text-muted"}`}>
-            {read.stale ? "Out of date. Last updated " : error ? "The last refresh failed. Last updated " : "Updated "}
-            {formatRelativeTime(read.status.generated_at, now)}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {read.state === "ok" && (
+            <p className={`text-sm ${read.stale || error ? "text-warning" : "text-muted"}`}>
+              {read.stale ? "Out of date. Last updated " : error ? "The last refresh failed. Last updated " : "Updated "}
+              {formatRelativeTime(read.status.generated_at, now)}
+            </p>
+          )}
+          {process.env.SITE_HEALTH_CMD && <RefreshButton rescanning={healthRescanning()} className={PLAIN} />}
+        </div>
       </header>
       {read.state === "ok" ? (
         <>
@@ -171,6 +189,12 @@ export default function HealthPage() {
               <Icon tone="amber" />
               These results are out of date. The program that writes them has stopped, or its clock is wrong.
               {error && ` Last error: ${error}.`}
+            </p>
+          )}
+          {rescanError && (
+            <p className={`flex items-center gap-2.5 px-5 py-4 ${CARD}`}>
+              <Icon tone="amber" />
+              The last full check did not finish, so the security results may be older. {rescanError}.
             </p>
           )}
           <Groups status={read.status} stale={read.stale} />
