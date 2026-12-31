@@ -85,7 +85,7 @@ const CARD = "rounded-2xl border border-card-border bg-card";
 
 function Rows({ rows, empty }: { rows: HealthRow[]; empty: string }) {
   if (rows.length === 0) return <p className={`${CARD} px-5 py-4 text-muted`}>{empty}</p>;
-  return <ul className={CARD}>{rows.map((r) => <Row key={r.name} row={r} />)}</ul>;
+  return <ul className={CARD}>{rows.map((r) => <Row key={`${r.name}|${r.label}`} row={r} />)}</ul>;
 }
 
 function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
@@ -122,7 +122,7 @@ function Groups({ status, stale }: { status: HealthStatus; stale: boolean }) {
       >
         <Rows rows={you} empty={stale ? "Nothing needed you at the last update." : "Nothing needs you right now."} />
       </Section>
-      <Section id="pending" title="Pending" about="Being worked on, or waiting for another project’s fix.">
+      <Section id="pending" title="Pending" about="Being worked on, on hold, or waiting for another project’s fix.">
         <Rows rows={pending} empty="Nothing is pending." />
       </Section>
       <Section id="handled" title="Being handled" about="Clears by itself. Nobody has to do anything.">
