@@ -1,0 +1,67 @@
+// Site health page: reading the status file, and running the program that writes it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readHealth } from "../src/lib/health/status.ts";
+import { healthRefreshError, refreshHealth } from "../src/lib/health/refresh.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "health-test-"));
+const NOW = Date.parse("2026-01-01T12:00:00Z");
+const row = { tone: "red", label: "Security", name: "example.com", text: "t", note: "", actions: [{ label: "Open", href: "https://example.com/1" }, { label: "Copy", copy: "x" }] };
+const good = { version: 1, generated_at: "2026-01-01T11:30:00Z", groups: { you: [row], handled: [], ok: ["example.org"] }, checks: [{ ok: true, name: "c", note: "n" }], uncovered: [] };
+const read = (data: unknown) => {
+  const f = join(dir, "s.json");
+  writeFileSync(f, typeof data === "string" ? data : JSON.stringify(data));
+  return readHealth(NOW, f);
+};
+const script = (name: string, body: string) => {
+  const f = join(dir, name);
+  writeFileSync(f, `#!/bin/sh\n${body}\n`);
+  chmodSync(f, 0o755);
+  return f;
+};
+
+test("health: reads a good file and marks it stale after two hours", () => {
+  const r = read(good);
+  assert.ok(r.state === "ok" && !r.stale && r.status.groups.you[0].actions.length === 2);
+  const old = read({ ...good, generated_at: "2026-01-01T09:59:00Z" });
+  assert.ok(old.state === "ok" && old.stale);
+});
+
+test("health: missing, broken, unknown version and non-https links are never shown as healthy", () => {
+  assert.equal(readHealth(NOW, join(dir, "none.json")).state, "missing");
+  assert.equal(read("{").state, "invalid");
+  assert.equal(read({ ...good, version: 2 }).state, "invalid");
+  const bad = { ...row, actions: [{ label: "x", href: "javascript:alert(1)" }] };
+  assert.equal(read({ ...good, groups: { ...good.groups, you: [bad] } }).state, "invalid");
+});
+
+test("health: the program gets PATH and HOME but none of the provider keys", async () => {
+  process.env.HEALTH_TEST_KEY = "should-not-pass";
+  const out = join(dir, "env.txt");
+  await refreshHealth(script("env.sh", `env > "${out}"`));
+  const env = readFileSync(out, "utf8");
+  assert.equal(healthRefreshError(), null);
+  assert.match(env, /^HOME=/m);
+  assert.doesNotMatch(env, /HEALTH_TEST_KEY/);
+});
+
+test("health: a failure, a missing program and a hang are reported and never throw", async () => {
+  await refreshHealth(script("fail.sh", "echo broken >&2; exit 3"));
+  assert.match(healthRefreshError() ?? "", /broken/);
+  await refreshHealth(join(dir, "not-there"));
+  assert.match(healthRefreshError() ?? "", /refresh failed/);
+  await refreshHealth(script("hang.sh", "exec sleep 20"), 200);
+  assert.match(healthRefreshError() ?? "", /too long/);
+});
+
+test("health: only one refresh runs at a time, and no program means nothing to do", async () => {
+  const log = join(dir, "runs.txt");
+  const s = script("slow.sh", `echo x >> "${log}"; sleep 0.2`);
+  await Promise.all([refreshHealth(s), refreshHealth(s)]);
+  assert.equal(readFileSync(log, "utf8"), "x\n");
+  await refreshHealth("");
+  assert.ok(existsSync(log));
+});

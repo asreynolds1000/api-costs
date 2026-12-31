@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { PageTabs } from "@/components/PageTabs";
 import type {
   PeriodSummary as PeriodSummaryType,
   DailySpend,
@@ -45,9 +46,6 @@ type DashboardData = {
 // this gets flagged. (The daily cron can miss a run while the laptop sleeps; that shows
 // in the header instead, not as every provider at once.)
 const SYNC_BEHIND_MS = 26 * 60 * 60 * 1000;
-
-// Re-render from the server (router.refresh keeps client state such as the range and filter).
-const PAGE_REFRESH_MS = 2 * 60 * 1000;
 
 export function DashboardClient({ data }: { data: DashboardData }) {
   const [rangeDays, setRangeDays] = useState(DEFAULT_RANGE_DAYS);
@@ -113,7 +111,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
   return (
     <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-3xl font-semibold tracking-tight">AI usage</h1>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <h1 className="font-display text-3xl font-semibold tracking-tight">AI usage</h1>
+          <PageTabs current="/" />
+        </div>
         <SyncBar statuses={data.syncStatuses} scheduler={data.scheduler} serverNow={data.serverNow} />
       </header>
 
@@ -191,30 +192,6 @@ export function DashboardClient({ data }: { data: DashboardData }) {
       <SyncHistory />
     </main>
   );
-}
-
-// Refresh every PAGE_REFRESH_MS while visible, and right away when the tab comes back after
-// being away longer than that. Hidden tabs don't poll.
-function useAutoRefresh(renderedAt: number) {
-  const router = useRouter();
-  const [, startTransition] = useTransition();
-  useEffect(() => {
-    const refresh = () => startTransition(() => router.refresh());
-    const due = () => Date.now() - renderedAt >= PAGE_REFRESH_MS;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
-    }, PAGE_REFRESH_MS);
-    const onReturn = () => {
-      if (document.visibilityState === "visible" && due()) refresh();
-    };
-    document.addEventListener("visibilitychange", onReturn);
-    window.addEventListener("focus", onReturn);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onReturn);
-      window.removeEventListener("focus", onReturn);
-    };
-  }, [router, renderedAt]);
 }
 
 function aggregateProviders(daily: DailySpend[]): ProviderSpend[] {

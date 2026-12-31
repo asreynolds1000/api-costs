@@ -1,6 +1,7 @@
 import { syncAll, type SyncResult } from "@/lib/sync";
 import { indexActivity } from "@/lib/activity/indexer";
 import { backupDatabase, copyMiniLogs } from "@/lib/capture";
+import { refreshHealth } from "@/lib/health/refresh";
 
 // One background loop in the pm2 process: sync every configured provider, then index
 // local Claude Code and Codex logs.
@@ -69,6 +70,7 @@ export function runTick(): Promise<SyncResult[]> {
   if (s.current) return s.current;
 
   s.running = true;
+  void refreshHealth(); // on its own: never throws, and Sync now does not wait for it
   s.current = (async () => {
     let ok = true;
     let results: SyncResult[] = [];
